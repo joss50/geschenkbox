@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Geschenkbox">
+<meta name="theme-color" content="#0c0b09">
+<meta name="robots" content="noindex">
+<title>Geschenkbox</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=20261226">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Geschenkbox</h1>
+      <button class="sync-pill" id="syncPill" data-state="off">Sync aus</button>
+    </div>
+    <button class="icon-btn" id="settingsBtn" aria-label="Einstellungen">⚙︎</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-view="all">Alle</button>
+    <button class="tab" data-view="received">Erhalten</button>
+    <button class="tab" data-view="given">Verschenkt</button>
+    <button class="tab" data-view="idea">Ideen</button>
+  </nav>
+
+  <input type="search" id="searchInput" placeholder="Suchen: Name, Geschenk, Anlass, Betrag …" autocomplete="off">
+  <div class="filters">
+    <label id="fltFromBox">Von<select id="fltFrom"></select></label>
+    <label>Für<select id="fltTo"></select></label>
+    <label>Anlass<select id="fltOcc"></select></label>
+    <label id="fltYearBox">Jahr<select id="fltYear"></select></label>
+  </div>
+  <div class="info-row">
+    <span id="listInfo"></span>
+    <button class="pchip" id="openThanks" style="--pc:#d4af37"></button>
+    <button class="link-btn hidden" id="fltReset">Filter löschen</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<div class="bottom-bar">
+  <label class="bar-btn main" for="cameraInput"><span>📷</span><b id="scanLabel">Karte scannen</b></label>
+  <button class="bar-btn" id="voiceQuick" type="button"><span>🎤</span><b>Sprechen</b></button>
+  <button class="bar-btn" id="manualBtn" type="button"><span>✍️</span><b>Eintippen</b></button>
+</div>
+<input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="pageInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="imageInput" accept="image/*" multiple hidden>
+<div class="drop-overlay hidden" id="dropOverlay"><div>🎁 Kartenfoto hier ablegen</div></div>
+
+<!-- ZUSCHNEIDEN -->
+<div class="cropper hidden" id="cropper">
+  <div class="crop-head">
+    <button class="link-btn" id="cropCancel">Abbrechen</button>
+    <span id="cropHint"></span>
+  </div>
+  <div class="crop-wrap"><div class="crop-stage" id="cropStage"></div></div>
+  <div class="crop-actions">
+    <button class="small-btn" id="cropFull">Ganzes Bild</button>
+    <button class="small-btn" id="cropAuto">Automatisch</button>
+    <button class="primary-btn" id="cropOk">Übernehmen</button>
+  </div>
+</div>
+
+<!-- EINTRAG -->
+<div class="sheet hidden" id="editSheet">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <button class="link-btn" id="editCancel">Abbrechen</button>
+      <strong id="editTitle">Neuer Eintrag</strong>
+      <button class="link-btn strong" id="editSave">Sichern</button>
+    </div>
+    <div class="kind-switch" role="radiogroup" aria-label="Art">
+      <label><input type="radio" name="fKind" value="received" checked><span>Erhalten</span></label>
+      <label><input type="radio" name="fKind" value="given"><span>Verschenkt</span></label>
+      <label><input type="radio" name="fKind" value="idea"><span>Idee</span></label>
+    </div>
+    <div class="voice-box">
+      <div class="voice-row">
+        <button class="voice-btn" id="voiceBtn" type="button">🎤 Sprechen</button>
+        <span class="voice-hint" id="voiceHint"></span>
+      </div>
+      <div class="voice-row">
+        <input type="text" id="voiceText" placeholder="… oder hier diktieren / tippen" enterkeyhint="done" autocomplete="off">
+        <button class="small-btn" id="voiceApply" type="button">Übernehmen</button>
+      </div>
+    </div>
+    <div class="pages" id="editPages"></div>
+    <div class="page-actions">
+      <label class="small-btn" for="pageInput" id="pageCamBtn">📷 Foto aufnehmen</label>
+      <label class="small-btn" for="imageInput">🖼️ Bild wählen</label>
+    </div>
+    <label class="check-row" id="wishRow"><input type="checkbox" id="fWish"> <span><strong>Eigener Wunsch</strong> – diese Person wünscht sich das von anderen</span></label>
+    <div id="fromField">
+      <label class="field">Von wem
+        <input type="text" id="fFrom" placeholder="mehrere mit Komma trennen" autocomplete="off">
+      </label>
+      <div class="name-chips" id="fromChips"></div>
+    </div>
+    <label class="field"><span id="toLabel">Für wen</span>
+      <input type="text" id="fTo" placeholder="mehrere mit Komma trennen" autocomplete="off">
+    </label>
+    <div class="name-chips" id="toChips"></div>
+    <label class="field"><span id="giftLabel">Geschenk</span>
+      <input type="text" id="fGift" placeholder="z. B. Buch, Gutschein, Geld" autocomplete="off">
+    </label>
+    <div class="field-row">
+      <label class="field">Anlass<select id="fOccasion"></select></label>
+      <label class="field"><span id="amountLabel">Betrag (€)</span>
+        <input type="text" inputmode="decimal" id="fAmount" placeholder="optional">
+      </label>
+    </div>
+    <label class="field" id="dateField">Datum<input type="date" id="fDate"></label>
+    <div class="field" id="linkField"><label for="fLink">Link</label>
+      <div class="voice-row"><input type="url" id="fLink" placeholder="https://…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <a class="small-btn hidden" id="linkOpen" target="_blank" rel="noopener noreferrer">Öffnen</a></div>
+    </div>
+    <label class="check-row" id="thanksRow"><input type="checkbox" id="fThanked"> <span><strong>Bedankt</strong> – das Dankeschön ist erledigt</span></label>
+    <label class="field">Notiz
+      <textarea id="fNote" rows="2" placeholder="optional"></textarea>
+    </label>
+    <button class="primary-btn wide hidden" id="convertBtn"></button>
+    <button class="danger-btn hidden" id="editDelete">Eintrag löschen</button>
+  </div>
+</div>
+
+<div class="viewer hidden" id="viewer">
+  <div class="viewer-head">
+    <button class="link-btn" id="viewerClose">Schließen</button>
+    <span id="viewerInfo"></span>
+  </div>
+  <div class="viewer-body" id="viewerBody"></div>
+</div>
+
+<!-- EINSTELLUNGEN -->
+<div class="sheet hidden" id="settingsSheet">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <span></span>
+      <strong>Einstellungen</strong>
+      <button class="link-btn strong" id="settingsClose">Fertig</button>
+    </div>
+
+    <h3>Unsere Familie</h3>
+    <ul id="personEditList" class="cat-edit-list"></ul>
+    <div class="add-cat">
+      <input type="text" id="newPersonName" placeholder="Name">
+      <input type="color" id="newPersonColor" value="#6fd0c0" aria-label="Farbe">
+      <button class="small-btn" id="addPersonBtn">Hinzufügen</button>
+    </div>
+    <label class="field gap">Wer ist „ich“ und „mir“ beim Sprechen auf diesem Gerät?
+      <select id="meSelect"></select>
+    </label>
+
+    <h3>Namen zusammenführen</h3>
+    <p class="hint">Falls jemand doppelt vorkommt, z. B. „Inge“ und „Oma Inge“.</p>
+    <div class="field-row">
+      <label class="field">Bisher<select id="mergeFrom"></select></label>
+      <label class="field">Neuer Name<input type="text" id="mergeTo" autocomplete="off"></label>
+    </div>
+    <button class="small-btn" id="mergeBtn">Umbenennen</button>
+
+    <h3>Anlässe</h3>
+    <ul id="occEditList" class="cat-edit-list"></ul>
+    <div class="add-cat">
+      <input type="text" id="newOccName" placeholder="Neuer Anlass">
+      <input type="color" id="newOccColor" value="#d4af37" aria-label="Farbe">
+      <button class="small-btn" id="addOccBtn">Hinzufügen</button>
+    </div>
+
+    <h3>Spracheingabe</h3>
+    <label class="check-row"><input type="checkbox" id="micAllowed"> <span><strong>Mikrofon-Knopf nutzen</strong> – die Aufnahme kann zur Erkennung an Apple oder den Browser-Anbieter gehen. Ohne Haken bleibt das Diktat der Tastatur.</span></label>
+
+    <h3 id="syncSection">Sync zwischen Geräten</h3>
+    <p class="hint" id="syncStatus"></p>
+    <div id="syncSetup">
+      <p class="hint">Alle Einträge bleiben auf jedem Gerät gespeichert. Zum Abgleich werden sie <strong>auf dem Gerät verschlüsselt</strong> und in einem privaten GitHub-Repository abgelegt. GitHub sieht nur unlesbare Daten.</p>
+      <label class="field">Zugangscode (benutzername/repo:Token)
+        <input type="text" id="syncCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="joss50/geschenkbox-data:github_pat_…">
+      </label>
+      <label class="field">Sync-Passwort (auf allen Geräten gleich)
+        <input type="password" id="syncPassword" autocomplete="new-password" placeholder="mind. 8 Zeichen">
+      </label>
+      <p class="hint">Das Passwort wird nirgends hochgeladen. Wenn es vergessen wird, lassen sich die Sync-Daten nicht mehr lesen. Die Einträge auf den Geräten bleiben aber erhalten.</p>
+      <button class="primary-btn" id="syncConnect">Verbinden</button>
+    </div>
+    <div id="syncConnected" class="data-btns hidden">
+      <button class="small-btn" id="syncNow">Jetzt abgleichen</button>
+      <button class="small-btn" id="syncCopy">Zugangscode kopieren</button>
+      <button class="small-btn" id="syncDisconnect">Trennen</button>
+    </div>
+    <p class="hint hidden" id="syncMessage"></p>
+
+    <h3>Backup</h3>
+    <label class="field">Backup-Passwort (zum Sichern und Laden)
+      <input type="password" id="backupPassword" autocomplete="new-password" placeholder="mind. 8 Zeichen">
+    </label>
+    <div class="data-btns">
+      <button class="small-btn" id="exportBackup">Backup sichern</button>
+      <label class="small-btn" for="importBackup">Backup laden</label>
+      <input type="file" id="importBackup" accept=".json,application/json" hidden>
+    </div>
+    <p class="hint" id="storageInfo"></p>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="familie.js"></script>
+<script src="crop.js?v=20261226"></script>
+<script src="voice.js?v=20261226"></script>
+<script src="sync.js?v=20261226"></script>
+<script src="app.js?v=20261226"></script>
+</body>
+</html>
