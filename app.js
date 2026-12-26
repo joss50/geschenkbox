@@ -26,7 +26,9 @@ const KINDS = {
 };
 
 const $ = (id) => document.getElementById(id);
-const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const moneyFmt = Object.fromEntries(['EUR', 'USD'].map((c) => [c, new Intl.NumberFormat('de-DE', { style: 'currency', currency: c })]));
+const curOf = (r) => (r.currency === 'USD' ? 'USD' : 'EUR'); // ältere Einträge ohne Angabe sind Euro
+const money = (n, cur) => moneyFmt[cur].format(n);
 const dateFmt = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 let db;
@@ -108,7 +110,8 @@ const safeLink = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
 function parseAmount(str) {
   let s = String(str || '').replace(/[^\d,.]/g, '');
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s) || /^\d+,\d{3}\.\d*$/.test(s)) s = s.replace(/,/g, ''); // 1,200.50
+  else if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = parseFloat(s);
   return isNaN(n) ? 0 : Math.round(n * 100) / 100;
@@ -177,11 +180,13 @@ function matches(r) {
   const q = filters.q.trim().toLowerCase();
   if (!q) return true;
   const hay = [...(r.from || []), ...(r.to || []), r.gift, r.note, occById(r.occasion)?.name, KINDS[r.kind].title,
-    r.wish ? 'wunsch' : '', r.date, fmtDate(r.date), amountToInput(r.amount), r.link].join(' ').toLowerCase();
+    r.wish ? 'wunsch' : '', r.date, fmtDate(r.date), amountToInput(r.amount), r.amount ? (curOf(r) === 'USD' ? 'dollar usd $' : 'euro €') : '', r.link].join(' ').toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 const isOpen = (r) => r.kind === 'received' && !r.thanked;
-const sum = (rs) => rs.reduce((s, r) => s + (r.amount || 0), 0);
+// Summen je Währung getrennt, es wird nichts umgerechnet
+const sumText = (rs) => ['EUR', 'USD'].map((c) => [c, rs.filter((r) => curOf(r) === c).reduce((s, r) => s + (r.amount || 0), 0)])
+  .filter(([, n]) => n).map(([c, n]) => money(n, c)).join(' + ');
 
 function rowHtml(r) {
   const o = occById(r.occasion);
@@ -200,7 +205,7 @@ function rowHtml(r) {
         ${o ? `<span class="chip" style="color:${escapeHtml(o.color)};border-color:${escapeHtml(o.color)}">${escapeHtml(o.name)}</span>` : ''}
         ${isOpen(r) ? '<span class="chip open">Dank offen</span>' : ''}</span>
     </span>
-    <span class="r-amount">${r.amount ? (r.kind === 'idea' ? 'ca. ' : '') + eur.format(r.amount) : ''}</span>
+    <span class="r-amount">${r.amount ? (r.kind === 'idea' ? 'ca. ' : '') + money(r.amount, curOf(r)) : ''}</span>
   </button></li>`;
 }
 
@@ -216,16 +221,16 @@ function renderList() {
   const inView = currentView === 'all' ? found : found.filter((r) => r.kind === currentView);
   const active = Boolean(filters.q || filters.from || filters.to || filters.occ || filters.year || filters.open);
   $('fltReset').classList.toggle('hidden', !active);
-  const total = sum(inView);
-  $('listInfo').textContent = plural(inView.length, 'Eintrag', 'Einträge') + (total && currentView !== 'all' ? ` · ${currentView === 'idea' ? 'ca. ' : ''}${eur.format(total)}` : '');
+  const total = sumText(inView);
+  $('listInfo').textContent = plural(inView.length, 'Eintrag', 'Einträge') + (total && currentView !== 'all' ? ` · ${currentView === 'idea' ? 'ca. ' : ''}${total}` : '');
 
   const kinds = currentView === 'all' ? ['received', 'given', 'idea'] : [currentView];
   const html = kinds.map((k) => {
     const rs = inView.filter((r) => r.kind === k)
       .sort((a, b) => (k === 'idea' ? 0 : (b.date || '').localeCompare(a.date || '')) || b.createdAt - a.createdAt);
     if (!rs.length) return '';
-    const s = sum(rs);
-    const head = currentView === 'all' ? `<h3>${KINDS[k].icon} ${KINDS[k].title} <small>${rs.length}${s ? ` · ${k === 'idea' ? 'ca. ' : ''}${eur.format(s)}` : ''}</small></h3>` : '';
+    const s = sumText(rs);
+    const head = currentView === 'all' ? `<h3>${KINDS[k].icon} ${KINDS[k].title} <small>${rs.length}${s ? ` · ${k === 'idea' ? 'ca. ' : ''}${s}` : ''}</small></h3>` : '';
     return `${head}<ul class="receipt-list">${rs.map(rowHtml).join('')}</ul>`;
   }).join('');
   const emptyText = {
@@ -257,7 +262,7 @@ function setKind(kind) {
   $('wishRow').classList.toggle('hidden', !idea);
   $('thanksRow').classList.toggle('hidden', kind !== 'received');
   $('giftLabel').textContent = idea ? 'Idee' : 'Geschenk';
-  $('amountLabel').textContent = idea ? 'Preis ca. (€)' : 'Betrag (€)';
+  $('amountLabel').textContent = idea ? 'Preis ca.' : 'Betrag';
   $('toLabel').textContent = idea && $('fWish').checked ? 'Wer wünscht sich das' : 'Für wen';
   const stored = editing?.item;
   const conv = stored?.kind === 'idea' && idea;
@@ -319,6 +324,7 @@ function openEdit(item, firstPage) {
   $('fTo').value = (item?.to || []).join(', ');
   $('fGift').value = item?.gift || '';
   $('fAmount').value = amountToInput(item?.amount);
+  $('fCurrency').value = item?.amount ? curOf(item) : lsGet('currency') || 'EUR';
   $('fOccasion').value = occById(item?.occasion) ? item.occasion : '';
   $('fDate').value = item ? item.date || '' : today();
   $('fLink').value = item?.link || '';
@@ -353,6 +359,7 @@ async function saveEdit() {
     to: splitNames($('fTo').value),
     gift: $('fGift').value.trim(),
     amount: parseAmount($('fAmount').value),
+    currency: $('fCurrency').value,
     occasion: $('fOccasion').value,
     date: kind === 'idea' ? '' : $('fDate').value,
     link: $('fLink').value.trim(),
@@ -500,7 +507,7 @@ function applyVoice(text) {
   if (p.from.length) $('fFrom').value = p.from.join(', ');
   if (p.to.length) $('fTo').value = p.to.join(', ');
   if (p.gift) $('fGift').value = p.gift;
-  if (p.amount) $('fAmount').value = amountToInput(p.amount);
+  if (p.amount) { $('fAmount').value = amountToInput(p.amount); $('fCurrency').value = p.currency; }
   if (p.occasion) $('fOccasion').value = p.occasion;
   if (p.date) $('fDate').value = p.date;
   if (p.note) $('fNote').value = p.note;
@@ -554,6 +561,7 @@ function renderSettings() {
   $('meSelect').value = me();
   const others = knownNames().filter((n) => !people.some((p) => same(p.name, n)));
   $('mergeFrom').innerHTML = '<option value="">–</option>' + others.map((n) => `<option>${escapeHtml(n)}</option>`).join('');
+  $('currencySelect').value = lsGet('currency') || 'EUR';
   $('micAllowed').checked = lsGet('mic') === '1';
   const photos = items.reduce((s, r) => s + r.pages.length, 0);
   $('storageInfo').textContent = `${plural(items.length, 'Eintrag', 'Einträge')} und ${plural(photos, 'Foto', 'Fotos')} auf diesem Gerät. Das Backup ist mit dem Passwort verschlüsselt, ohne Passwort lässt es sich nicht öffnen.`;
@@ -674,6 +682,7 @@ async function init() {
   $('settingsBtn').addEventListener('click', () => openSettings(false));
   $('settingsClose').addEventListener('click', () => $('settingsSheet').classList.add('hidden'));
   $('meSelect').addEventListener('change', (e) => lsSet('me', e.target.value));
+  $('currencySelect').addEventListener('change', (e) => lsSet('currency', e.target.value));
   $('micAllowed').addEventListener('change', (e) => lsSet('mic', e.target.checked ? '1' : '0'));
   $('addPersonBtn').addEventListener('click', async () => {
     const name = $('newPersonName').value.replace(/,/g, ' ').trim();

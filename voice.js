@@ -37,11 +37,15 @@ const Voice = (() => {
   }
 
   function normalize(text) {
-    const toks = String(text).replace(/€/g, ' Euro ').split(/(\s+)/);
+    const toks = String(text).replace(/€/g, ' Euro ')
+      .replace(/(?:US\s*)?\$\s*(\d[\d.,]*\d|\d)/g, (_, n) => `${/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(n) ? n.replace(/,/g, '') : n} Dollar`)
+      .replace(/\$/g, ' Dollar ')
+      .replace(/(?:\bUS[-\s]*|\bamerikanische[nr]?\s+)?\b(?:Dollars?|Balboas?)\b/gi, 'Dollar')
+      .replace(/\beine[nm]\s+(?=dollar|euro)/gi, '1 ').split(/(\s+)/);
     for (let i = 0; i < toks.length; i++) {
       const w = toks[i].toLowerCase().replace(/[.,!?;:]+$/, '');
       if (!/^[a-zäöüß]+$/.test(w) || w === 'und') continue;
-      if (/^(ein|eine|einen|einem|einer)$/.test(w) && !/^euro/i.test(toks[i + 2] || '')) continue;
+      if (/^(ein|eine|einen|einem|einer)$/.test(w) && !/^(euro|dollar)/i.test(toks[i + 2] || '')) continue;
       const n = wordToNumber(w);
       if (n) toks[i] = String(n) + toks[i].slice(w.length);
     }
@@ -76,7 +80,7 @@ const Voice = (() => {
 
   /* ---------- Namen lesen ---------- */
   const HONOR = 'Oma|Opa|Omi|Opi|Uroma|Uropa|Tante|Onkel|Familie|Frau|Herrn?|Doktor|Dr\\.|Pate|Patin';
-  const NOT_NAME = /^(Euro|Cent|Geburtstag|Weihnachten|Ostern|Hochzeit|Taufe|Geburt|Geld|Buch|Bücher|Blumen|Gutschein|Karte|Geschenk|Wein|Schokolade|Idee|Wunsch|Notiz|Ich|Wir|Uns|Mir)$/;
+  const NOT_NAME = /^(Euro|Dollar|Cent|Geburtstag|Weihnachten|Ostern|Hochzeit|Taufe|Geburt|Geld|Buch|Bücher|Blumen|Gutschein|Karte|Geschenk|Wein|Schokolade|Idee|Wunsch|Notiz|Ich|Wir|Uns|Mir)$/;
   const DET = /^\s*(?:(?:meine[nrm]?|mein|unsere[nrm]?|unser|deine[nrm]?|der|die|den|dem)\s+)/i;
 
   // liest ab Position 0 von s: „Oma Inge und Karl“ -> { names, len }
@@ -144,7 +148,7 @@ const Voice = (() => {
   /* ---------- Satz zerlegen ---------- */
   function parse(raw, { names = [], family = [], me = '', occasions = [], kind = 'received' } = {}, now = new Date()) {
     const st = { text: ' ' + normalize(raw) + ' ' };
-    const out = { kind, wish: false, from: [], to: [], gift: '', amount: 0, occasion: '', date: '', note: '', thanked: false };
+    const out = { kind, wish: false, from: [], to: [], gift: '', amount: 0, currency: 'EUR', occasion: '', date: '', note: '', thanked: false };
     const has = (src) => rx(src).test(st.text);
     const isFamily = (n) => family.some((f) => f.toLowerCase() === n.toLowerCase());
     const house = family.find((f) => /^familie$/i.test(f)) || me;
@@ -155,15 +159,15 @@ const Voice = (() => {
 
     /* Betrag */
     const AMOUNT = [
-      [/(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?\s*-?\s*euro/i, (m) => +m[1].replace(/\./g, '') + +(m[2] || '0').padEnd(2, '0') / 100],
-      [/(\d{1,6})[,.](\d{1,2})\s*-?\s*euro/i, (m) => +m[1] + +m[2].padEnd(2, '0') / 100],
-      [/(\d{1,6})\s*euro\s*(?:und\s*)?(\d{1,2})\s*(?:cent|ct)/i, (m) => +m[1] + +m[2] / 100],
-      [/(\d{1,6})\s*euro\s+(\d{1,2})(?=\s*(?:[.,|]|$))/i, (m) => +m[1] + +m[2] / 100],
-      [/(\d{1,6})\s*-?\s*euro/i, (m) => +m[1]],
+      [/(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?\s*-?\s*(?:euro|dollar)/i, (m) => +m[1].replace(/\./g, '') + +(m[2] || '0').padEnd(2, '0') / 100],
+      [/(\d{1,6})[,.](\d{1,2})\s*-?\s*(?:euro|dollar)/i, (m) => +m[1] + +m[2].padEnd(2, '0') / 100],
+      [/(\d{1,6})\s*(?:euro|dollar)\s*(?:und\s*)?(\d{1,2})\s*(?:cent|ct)/i, (m) => +m[1] + +m[2] / 100],
+      [/(\d{1,6})\s*(?:euro|dollar)\s+(\d{1,2})(?=\s*(?:[.,|]|$))/i, (m) => +m[1] + +m[2] / 100],
+      [/(\d{1,6})\s*-?\s*(?:euro|dollar)/i, (m) => +m[1]],
     ];
     for (const [re, val] of AMOUNT) {
       const m = take(st, new RegExp(re.source + E + '-?', 'i'));
-      if (m) { out.amount = Math.round(val(m) * 100) / 100; break; }
+      if (m) { out.currency = /dollar/i.test(m[0]) ? 'USD' : 'EUR'; out.amount = Math.round(val(m) * 100) / 100; break; }
     }
 
     /* Anlass (vor dem Datum, wegen „zum 40. Geburtstag“) */

@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=20261226">
+<link rel="stylesheet" href="style.css?v=20261226b">
 </head>
 <body>
 <div class="app">
@@ -114,9 +114,12 @@
     </label>
     <div class="field-row">
       <label class="field">Anlass<select id="fOccasion"></select></label>
-      <label class="field"><span id="amountLabel">Betrag (€)</span>
-        <input type="text" inputmode="decimal" id="fAmount" placeholder="optional">
-      </label>
+      <div class="field"><label for="fAmount" id="amountLabel">Betrag</label>
+        <div class="amount-row">
+          <input type="text" inputmode="decimal" id="fAmount" placeholder="optional">
+          <select id="fCurrency" aria-label="Währung"><option value="EUR">€</option><option value="USD">$</option></select>
+        </div>
+      </div>
     </div>
     <label class="field" id="dateField">Datum<input type="date" id="fDate"></label>
     <div class="field" id="linkField"><label for="fLink">Link</label>
@@ -176,6 +179,11 @@
       <button class="small-btn" id="addOccBtn">Hinzufügen</button>
     </div>
 
+    <h3>Währung</h3>
+    <label class="field">Voreinstellung für neue Einträge auf diesem Gerät
+      <select id="currencySelect"><option value="EUR">Euro (€)</option><option value="USD">US-Dollar ($)</option></select>
+    </label>
+
     <h3>Spracheingabe</h3>
     <label class="check-row"><input type="checkbox" id="micAllowed"> <span><strong>Mikrofon-Knopf nutzen</strong> – die Aufnahme kann zur Erkennung an Apple oder den Browser-Anbieter gehen. Ohne Haken bleibt das Diktat der Tastatur.</span></label>
 
@@ -215,9 +223,9 @@
 <div class="toast hidden" id="toast"></div>
 
 <script src="familie.js"></script>
-<script src="crop.js?v=20261226"></script>
-<script src="voice.js?v=20261226"></script>
-<script src="sync.js?v=20261226"></script>
-<script src="app.js?v=20261226"></script>
+<script src="crop.js?v=20261226b"></script>
+<script src="voice.js?v=20261226b"></script>
+<script src="sync.js?v=20261226b"></script>
+<script src="app.js?v=20261226b"></script>
 </body>
 </html>

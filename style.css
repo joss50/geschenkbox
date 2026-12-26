@@ -276,3 +276,6 @@ a.small-btn { color: var(--text); text-decoration: none; }
   .sheet { align-items: center; }
   .sheet-inner { border-bottom: 1px solid var(--border); border-radius: 18px; }
 }
+
+.amount-row { display: grid; grid-template-columns: 1fr 58px; gap: 6px; }
+.amount-row select { padding: 10px 8px; }
